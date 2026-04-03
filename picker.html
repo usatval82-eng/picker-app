@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Сборка заказов</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Unbounded:wght@300;700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #161921;
+    --surface2: #1e222d;
+    --border: #2a2f3d;
+    --accent: #e8f04a;
+    --accent2: #4af0c8;
+    --accent3: #f04a4a;
+    --accent4: #a78bfa;
+    --green: #22c55e;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    padding: 28px 20px 60px;
+  }
+
+  .wrap { max-width: 960px; margin: 0 auto; }
+
+  /* HEADER */
+  header {
+    display: flex; align-items: flex-end;
+    justify-content: space-between; gap: 16px;
+    flex-wrap: wrap; margin-bottom: 24px;
+  }
+  .title-block h1 {
+    font-family: 'Unbounded', sans-serif;
+    font-size: clamp(16px, 3vw, 24px); font-weight: 700;
+    color: var(--accent4); letter-spacing: -0.5px;
+  }
+  .title-block p { color: var(--muted); font-size: 10px; margin-top: 4px; letter-spacing: 1px; text-transform: uppercase; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 18px; border: none; border-radius: 6px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    font-weight: 600; cursor: pointer; transition: all 0.15s;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent4); color: var(--accent4); }
+  .btn-green-solid { background: var(--green); color: #fff; }
+  .btn-green-solid:hover { background: #16a34a; transform: translateY(-1px); }
+  .btn-red { background: rgba(240,74,74,.15); color: var(--accent3); border: 1px solid rgba(240,74,74,.3); }
+  .btn-red:hover { background: rgba(240,74,74,.25); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* PROGRESS BAR */
+  .progress-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .progress-label { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .progress-track {
+    flex: 1; min-width: 120px; height: 8px;
+    background: var(--border); border-radius: 4px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; background: var(--green);
+    border-radius: 4px; transition: width 0.3s ease;
+    width: 0%;
+  }
+  .progress-nums {
+    font-size: 13px; font-weight: 700; color: var(--green);
+    flex-shrink: 0; min-width: 60px; text-align: right;
+  }
+  .progress-pct { font-size: 11px; color: var(--muted); }
+
+  /* SEARCH */
+  .search-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 16px;
+    margin-bottom: 16px; transition: border-color 0.2s;
+  }
+  .search-bar:focus-within { border-color: var(--accent4); }
+  .search-bar input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 13px;
+  }
+  .search-bar input::placeholder { color: var(--muted); }
+  .s-count { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .s-clear { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; transition: color .15s; display: none; }
+  .s-clear:hover { color: var(--accent3); }
+
+  /* FILTER TABS */
+  .filter-tabs {
+    display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;
+  }
+  .filter-tab {
+    padding: 6px 14px; border-radius: 99px; font-size: 11px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+    color: var(--muted); transition: all .15s; text-transform: uppercase; letter-spacing: 0.5px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .filter-tab.active { background: var(--accent4); color: #0d0f14; border-color: var(--accent4); }
+
+  /* ARTICLE CARDS */
+  .cards { display: flex; flex-direction: column; gap: 10px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: border-color .2s;
+  }
+  .card.fully-done { border-color: rgba(34,197,94,.4); }
+  .card.partially-done { border-color: rgba(167,139,250,.3); }
+  .card.hidden { display: none; }
+
+  .card-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; gap: 12px; cursor: pointer;
+    user-select: none;
+  }
+  .card-header:hover { background: rgba(255,255,255,.02); }
+
+  .card-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .card-art {
+    font-weight: 700; font-size: 13px; color: var(--accent2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card-art.done-art { color: var(--green); }
+
+  .card-progress-mini {
+    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  }
+  .mini-track {
+    width: 60px; height: 4px; background: var(--border);
+    border-radius: 2px; overflow: hidden;
+  }
+  .mini-fill { height: 100%; background: var(--green); border-radius: 2px; transition: width .3s; }
+  .mini-label { font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .mini-label.done { color: var(--green); }
+
+  .card-arrow { color: var(--muted); font-size: 12px; flex-shrink: 0; transition: transform .2s; }
+  .card.open .card-arrow { transform: rotate(90deg); }
+
+  .card-body { display: none; padding: 0 16px 14px; }
+  .card.open .card-body { display: block; }
+
+  /* SIZE ROWS */
+  .size-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(42,47,61,.5);
+    cursor: pointer;
+    transition: background .1s;
+    border-radius: 4px;
+  }
+  .size-item:last-child { border-bottom: none; }
+  .size-item:hover { background: rgba(255,255,255,.02); }
+  .size-item.found { background: rgba(34,197,94,.06); }
+
+  /* Custom checkbox */
+  .cb-wrap {
+    width: 22px; height: 22px; flex-shrink: 0;
+    border: 2px solid var(--border); border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .15s; background: transparent;
+  }
+  .size-item.found .cb-wrap {
+    background: var(--green); border-color: var(--green);
+  }
+  .cb-check { color: #fff; font-size: 13px; display: none; font-weight: 700; }
+  .size-item.found .cb-check { display: block; }
+
+  .size-num { font-size: 15px; font-weight: 700; color: var(--text); min-width: 40px; }
+  .size-item.found .size-num { color: var(--green); }
+
+  .size-qty-badge {
+    background: var(--accent3); color: #fff; font-size: 9px;
+    font-weight: 700; padding: 1px 6px; border-radius: 4px;
+  }
+  .found-qty-badge {
+    font-size: 10px; color: var(--green); margin-left: auto; display: none;
+  }
+  .size-item.found .found-qty-badge { display: block; }
+
+  .size-time { font-size: 10px; color: var(--muted); margin-left: auto; }
+  .size-item.found .size-time { display: block; }
+
+  /* BULK CHECK BUTTON */
+  .bulk-btn {
+    display: flex; align-items: center; gap: 6px;
+    margin-top: 10px; padding: 7px 12px;
+    border-radius: 6px; font-size: 11px; font-weight: 600;
+    cursor: pointer; border: 1px dashed var(--border);
+    color: var(--muted); background: transparent;
+    font-family: 'JetBrains Mono', monospace;
+    transition: all .15s; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .bulk-btn:hover { border-color: var(--green); color: var(--green); }
+  .bulk-btn.all-done { border-color: var(--accent3); color: var(--accent3); }
+
+  /* EMPTY / NO DATA */
+  .no-data {
+    text-align: center; padding: 80px 20px;
+    color: var(--muted); font-size: 13px; line-height: 2.5;
+  }
+  .no-data a { color: var(--accent4); text-decoration: none; }
+  .no-data a:hover { text-decoration: underline; }
+
+  /* SAVE INDICATOR */
+  .save-dot {
+    display: inline-block; width: 7px; height: 7px;
+    border-radius: 50%; background: var(--green);
+    animation: savePulse 1s ease both;
+    margin-left: 6px; vertical-align: middle;
+  }
+  @keyframes savePulse {
+    0% { transform: scale(0); opacity: 0; }
+    50% { transform: scale(1.4); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  mark { background: rgba(167,139,250,.3); color: var(--accent4); border-radius: 2px; padding: 0 1px; }
+  .found-all-label { font-size: 10px; color: var(--green); font-weight: 600; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 18px; font-size: 12px;
+    color: var(--text); box-shadow: 0 4px 20px rgba(0,0,0,.4);
+    opacity: 0; transform: translateY(10px);
+    transition: all .25s; pointer-events: none; z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="title-block">
+    <h1>📦 СБОРКА</h1>
+    <p>Менеджер по сборке · отметка найденных пар</p>
+  </div>
+  <div class="actions">
+    <button class="btn btn-ghost" onclick="resetAllProgress()" title="Сбросить все отметки">🔄 Сброс</button>
+    <button class="btn btn-ghost" onclick="exportProgress()">⬇ Excel</button>
+    <button class="btn btn-ghost" onclick="window.close ? window.close() : history.back()">← Назад</button>
+  </div>
+</header>
+
+<!-- PROGRESS -->
+<div class="progress-section" id="progressSection" style="display:none">
+  <span class="progress-label">Прогресс сборки</span>
+  <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+  <div>
+    <div class="progress-nums"><span id="doneCount">0</span> / <span id="totalCount">0</span></div>
+    <div class="progress-pct" id="progressPct">0%</div>
+  </div>
+</div>
+
+<!-- SEARCH -->
+<div class="search-bar" id="searchBarEl" style="display:none">
+  <span style="color:var(--muted);font-size:14px">🔍</span>
+  <input type="text" id="searchInput" placeholder="Поиск по артикулу..." oninput="onSearch(this.value)" autocomplete="off" spellcheck="false">
+  <span class="s-count" id="sCount"></span>
+  <button class="s-clear" id="sClear" onclick="clearSearch()">✕</button>
+</div>
+
+<!-- FILTER TABS -->
+<div class="filter-tabs" id="filterTabs" style="display:none">
+  <button class="filter-tab active" onclick="setFilter('all', this)">Все</button>
+  <button class="filter-tab" onclick="setFilter('pending', this)">Не собраны</button>
+  <button class="filter-tab" onclick="setFilter('partial', this)">Частично</button>
+  <button class="filter-tab" onclick="setFilter('done', this)">Готово ✓</button>
+</div>
+
+<!-- CARDS -->
+<div class="cards" id="cards"></div>
+
+<!-- NO DATA -->
+<div class="no-data" id="noData" style="display:none">
+  📭 Нет данных для сборки.<br>
+  Сначала сгруппируйте артикулы в <a href="article-grouper.html">основном приложении</a><br>
+  и нажмите <strong>«📦 Сборка»</strong>.
+</div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'picker_grouped';
+const PROGRESS_KEY = 'picker_progress';
+
+// ── STATE ──────────────────────────────────────────────────────
+// grouped: { ART_KEY: { original, sizes: { "37.5": totalQty } } }
+// progress: { ART_KEY: { "37.5": { found: number, ts: timestamp } } }
+let grouped = {};
+let progress = {};
+let currentFilter = 'all';
+let currentSearch = '';
+
+// ── INIT ───────────────────────────────────────────────────────
+function init() {
+  // Load grouped data
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) grouped = JSON.parse(raw);
+  } catch(e) {}
+
+  // Load progress
+  try {
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (raw) progress = JSON.parse(raw);
+  } catch(e) {}
+
+  if (!Object.keys(grouped).length) {
+    document.getElementById('noData').style.display = 'block';
+    return;
+  }
+
+  document.getElementById('progressSection').style.display = 'flex';
+  document.getElementById('searchBarEl').style.display = 'flex';
+  document.getElementById('filterTabs').style.display = 'flex';
+
+  renderCards();
+  updateGlobalProgress();
+}
+
+// ── HELPERS ───────────────────────────────────────────────────
+function sortedKeys() {
+  return Object.keys(grouped).sort((a, b) => a.localeCompare(b));
+}
+
+function getSortedSizes(key) {
+  return Object.keys(grouped[key].sizes)
+    .map(s => parseFloat(s))
+    .sort((a, b) => a - b);
+}
+
+function fmtSize(n) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function getFound(artKey, sKey) {
+  return (progress[artKey] && progress[artKey][sKey]) ? progress[artKey][sKey].found : 0;
+}
+
+function getTs(artKey, sKey) {
+  return (progress[artKey] && progress[artKey][sKey]) ? progress[artKey][sKey].ts : 0;
+}
+
+function cardStatus(key) {
+  // 'done' | 'partial' | 'pending'
+  const sizes = grouped[key].sizes;
+  let totalNeeded = 0, totalFound = 0;
+  for (const s of Object.keys(sizes)) {
+    const need = sizes[s];
+    const found = getFound(key, s);
+    totalNeeded += need;
+    totalFound += Math.min(found, need);
+  }
+  if (totalFound === 0) return 'pending';
+  if (totalFound >= totalNeeded) return 'done';
+  return 'partial';
+}
+
+// ── PROGRESS ──────────────────────────────────────────────────
+function saveProgress() {
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch(e) {}
+}
+
+function updateGlobalProgress() {
+  let totalItems = 0, foundItems = 0;
+  for (const key of Object.keys(grouped)) {
+    for (const s of Object.keys(grouped[key].sizes)) {
+      const need = grouped[key].sizes[s];
+      const found = getFound(key, s);
+      totalItems += need;
+      foundItems += Math.min(found, need);
+    }
+  }
+  const pct = totalItems ? Math.round(foundItems / totalItems * 100) : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('doneCount').textContent = foundItems;
+  document.getElementById('totalCount').textContent = totalItems;
+  document.getElementById('progressPct').textContent = pct + '%';
+}
+
+// ── TOGGLE SIZE ────────────────────────────────────────────────
+function toggleSize(artKey, sKey, el) {
+  const need = grouped[artKey].sizes[sKey];
+  if (!progress[artKey]) progress[artKey] = {};
+  const current = getFound(artKey, sKey);
+
+  if (current < need) {
+    // mark one more found
+    progress[artKey][sKey] = { found: current + 1, ts: Date.now() };
+  } else {
+    // fully found → reset to 0
+    progress[artKey][sKey] = { found: 0, ts: 0 };
+  }
+
+  saveProgress();
+  refreshSizeItem(artKey, sKey, el);
+  refreshCardHeader(artKey);
+  updateGlobalProgress();
+  showSaveIndicator();
+}
+
+function refreshSizeItem(artKey, sKey, el) {
+  const need = grouped[artKey].sizes[sKey];
+  const found = getFound(artKey, sKey);
+  const ts = getTs(artKey, sKey);
+  const isFull = found >= need;
+
+  el.classList.toggle('found', isFull);
+
+  const qtyBadge = el.querySelector('.size-qty-badge');
+  const foundBadge = el.querySelector('.found-qty-badge');
+  const timeEl = el.querySelector('.size-time');
+
+  // Show count badge only if need > 1
+  if (qtyBadge) {
+    if (need > 1) {
+      qtyBadge.textContent = isFull ? `${found}/${need}` : `${found}/${need}`;
+      qtyBadge.style.background = isFull ? 'var(--green)' : 'var(--accent3)';
+    } else {
+      qtyBadge.style.display = 'none';
+    }
+  }
+
+  if (timeEl) timeEl.textContent = ts ? fmtTime(ts) : '';
+}
+
+function refreshCardHeader(artKey) {
+  const card = document.getElementById('card-' + artKey);
+  if (!card) return;
+  const status = cardStatus(artKey);
+  card.classList.toggle('fully-done', status === 'done');
+  card.classList.toggle('partially-done', status === 'partial');
+
+  const artEl = card.querySelector('.card-art');
+  if (artEl) artEl.classList.toggle('done-art', status === 'done');
+
+  // mini progress
+  const sizes = grouped[artKey].sizes;
+  let totalNeed = 0, totalFound = 0;
+  for (const s of Object.keys(sizes)) {
+    totalNeed += sizes[s];
+    totalFound += Math.min(getFound(artKey, s), sizes[s]);
+  }
+  const pct = totalNeed ? (totalFound / totalNeed * 100) : 0;
+  const miniF = card.querySelector('.mini-fill');
+  const miniL = card.querySelector('.mini-label');
+  if (miniF) miniF.style.width = pct + '%';
+  if (miniL) {
+    miniL.textContent = `${totalFound}/${totalNeed}`;
+    miniL.classList.toggle('done', status === 'done');
+  }
+
+  // Recheck filter
+  applyFilter(card, artKey);
+}
+
+// ── BULK TOGGLE ───────────────────────────────────────────────
+function bulkToggle(artKey, btn) {
+  const status = cardStatus(artKey);
+  if (!progress[artKey]) progress[artKey] = {};
+
+  if (status === 'done') {
+    // uncheck all
+    for (const s of Object.keys(grouped[artKey].sizes)) {
+      progress[artKey][s] = { found: 0, ts: 0 };
+    }
+  } else {
+    // check all
+    for (const s of Object.keys(grouped[artKey].sizes)) {
+      const need = grouped[artKey].sizes[s];
+      progress[artKey][s] = { found: need, ts: Date.now() };
+    }
+  }
+
+  saveProgress();
+  // Re-render all size items in this card
+  const card = document.getElementById('card-' + artKey);
+  card.querySelectorAll('.size-item').forEach(el => {
+    const sKey = el.dataset.skey;
+    refreshSizeItem(artKey, sKey, el);
+  });
+  refreshCardHeader(artKey);
+  updateGlobalProgress();
+  showSaveIndicator();
+}
+
+// ── RENDER ────────────────────────────────────────────────────
+function renderCards() {
+  const container = document.getElementById('cards');
+  container.innerHTML = '';
+
+  for (const key of sortedKeys()) {
+    const { original, sizes } = grouped[key];
+    const ss = getSortedSizes(key);
+    const status = cardStatus(key);
+
+    // card mini progress
+    let totalNeed = 0, totalFound = 0;
+    for (const s of Object.keys(sizes)) {
+      totalNeed += sizes[s];
+      totalFound += Math.min(getFound(key, s), sizes[s]);
+    }
+    const pct = totalNeed ? Math.round(totalFound / totalNeed * 100) : 0;
+
+    const card = document.createElement('div');
+    card.className = `card ${status === 'done' ? 'fully-done' : status === 'partial' ? 'partially-done' : ''}`;
+    card.id = 'card-' + key;
+
+    card.innerHTML = `
+      <div class="card-header" onclick="toggleCard('${key}', this)">
+        <div class="card-left">
+          <div class="card-art ${status === 'done' ? 'done-art' : ''}" data-original="${original}">${original}</div>
+        </div>
+        <div class="card-progress-mini">
+          <div class="mini-track"><div class="mini-fill" style="width:${pct}%"></div></div>
+          <span class="mini-label ${status === 'done' ? 'done' : ''}">${totalFound}/${totalNeed}</span>
+        </div>
+        <span class="card-arrow">▶</span>
+      </div>
+      <div class="card-body">
+        ${ss.map(s => {
+          const sKey = String(s);
+          const need = sizes[sKey];
+          const found = getFound(key, sKey);
+          const isFull = found >= need;
+          const ts = getTs(key, sKey);
+          return `
+            <div class="size-item ${isFull ? 'found' : ''}" data-skey="${sKey}"
+                 onclick="toggleSize('${key}', '${sKey}', this)">
+              <div class="cb-wrap"><span class="cb-check">✓</span></div>
+              <span class="size-num">${fmtSize(s)}</span>
+              ${need > 1
+                ? `<span class="size-qty-badge" style="background:${isFull?'var(--green)':'var(--accent3)'}">${found}/${need}</span>`
+                : `<span class="size-qty-badge" style="display:none"></span>`}
+              <span class="size-time">${ts ? fmtTime(ts) : ''}</span>
+            </div>`;
+        }).join('')}
+        <button class="bulk-btn ${status === 'done' ? 'all-done' : ''}"
+                onclick="event.stopPropagation(); bulkToggle('${key}', this)">
+          ${status === 'done' ? '✕ Снять все' : '✓ Отметить все'}
+        </button>
+      </div>
+    `;
+
+    container.appendChild(card);
+  }
+}
+
+function toggleCard(key, headerEl) {
+  const card = headerEl.parentElement;
+  card.classList.toggle('open');
+}
+
+// ── FILTER ────────────────────────────────────────────────────
+function setFilter(filter, tabEl) {
+  currentFilter = filter;
+  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  tabEl.classList.add('active');
+  applyAllFilters();
+}
+
+function applyFilter(card, key) {
+  const status = cardStatus(key);
+  let visible = true;
+
+  if (currentFilter === 'pending' && status !== 'pending') visible = false;
+  if (currentFilter === 'partial' && status !== 'partial') visible = false;
+  if (currentFilter === 'done' && status !== 'done') visible = false;
+
+  if (currentSearch) {
+    const original = grouped[key].original.toUpperCase();
+    if (!original.includes(currentSearch)) visible = false;
+  }
+
+  card.classList.toggle('hidden', !visible);
+}
+
+function applyAllFilters() {
+  let visible = 0;
+  for (const key of sortedKeys()) {
+    const card = document.getElementById('card-' + key);
+    if (!card) continue;
+    applyFilter(card, key);
+    if (!card.classList.contains('hidden')) visible++;
+  }
+  document.getElementById('sCount').textContent =
+    currentSearch ? `${visible} из ${Object.keys(grouped).length}` : '';
+}
+
+// ── SEARCH ────────────────────────────────────────────────────
+function onSearch(val) {
+  currentSearch = val.trim().toUpperCase();
+  document.getElementById('sClear').style.display = val ? 'block' : 'none';
+
+  // Highlight article names
+  document.querySelectorAll('.card-art').forEach(el => {
+    const orig = el.dataset.original || el.textContent;
+    el.dataset.original = orig;
+    if (currentSearch && orig.toUpperCase().includes(currentSearch)) {
+      const idx = orig.toUpperCase().indexOf(currentSearch);
+      el.innerHTML = orig.slice(0, idx) + '<mark>' + orig.slice(idx, idx + currentSearch.length) + '</mark>' + orig.slice(idx + currentSearch.length);
+    } else {
+      el.innerHTML = orig;
+    }
+  });
+
+  applyAllFilters();
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('sClear').style.display = 'none';
+  document.getElementById('sCount').textContent = '';
+  currentSearch = '';
+  document.querySelectorAll('.card-art').forEach(el => {
+    el.innerHTML = el.dataset.original || el.textContent;
+  });
+  applyAllFilters();
+}
+
+// ── RESET ─────────────────────────────────────────────────────
+function resetAllProgress() {
+  if (!confirm('Сбросить все отметки? Действие нельзя отменить.')) return;
+  progress = {};
+  saveProgress();
+  renderCards();
+  updateGlobalProgress();
+  showToast('Прогресс сброшен');
+}
+
+// ── EXPORT ────────────────────────────────────────────────────
+function exportProgress() {
+  if (!Object.keys(grouped).length) return;
+  const wb = XLSX.utils.book_new();
+  const rows = [['Артикул', 'Размер', 'Нужно', 'Найдено', 'Статус', 'Время']];
+  for (const key of sortedKeys()) {
+    const { original, sizes } = grouped[key];
+    for (const s of getSortedSizes(key)) {
+      const sKey = String(s);
+      const need = sizes[sKey];
+      const found = getFound(key, sKey);
+      const ts = getTs(key, sKey);
+      const status = found >= need ? '✓ Готово' : found > 0 ? 'Частично' : 'Не найдено';
+      const time = ts ? new Date(ts).toLocaleString('ru-RU') : '';
+      rows.push([original, fmtSize(s), need, found, status, time]);
+    }
+  }
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Сборка');
+  XLSX.writeFile(wb, 'сборка_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+}
+
+// ── SAVE INDICATOR ────────────────────────────────────────────
+let saveTimer = null;
+function showSaveIndicator() {
+  // flash the header title
+  const h = document.querySelector('h1');
+  const dot = document.createElement('span');
+  dot.className = 'save-dot';
+  h.appendChild(dot);
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { if (dot.parentNode) dot.parentNode.removeChild(dot); }, 1500);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ── START ──────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
